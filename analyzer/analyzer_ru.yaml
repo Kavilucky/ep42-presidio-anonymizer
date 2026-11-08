@@ -1,0 +1,18 @@
+# Настройки Presidio Analyzer: только русский язык, модель spaCy ru_core_news_md (имена, места, организации).
+# Номера документов РФ (паспорт, СНИЛС, ИНН, карты), телефоны и почту ищут ad-hoc распознаватели, которые сценарий n8n передаёт в каждом запросе /analyze.
+supported_languages:
+  - ru
+default_score_threshold: 0.35
+nlp_configuration:
+  nlp_engine_name: spacy
+  models:
+    - lang_code: ru
+      model_name: ru_core_news_md
+  ner_model_configuration:
+    model_to_presidio_entity_mapping:
+      PER: PERSON
+      LOC: LOCATION
+      ORG: ORGANIZATION
+    low_confidence_score_multiplier: 0.4
+    low_score_entity_names:
+      - ORG

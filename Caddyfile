@@ -1,0 +1,12 @@
+# HTTPS: наружу отдаётся только путь вебхука /webhook/*; редактор n8n и остальное закрыты (ответ 404).
+# Ограничьте доступ к домену брандмауэром или VPN: вебхук принимает персональные данные сотрудников.
+{$DOMAIN} {
+	encode zstd gzip
+	@webhook path /webhook/*
+	handle @webhook {
+		reverse_proxy n8n:5678
+	}
+	handle {
+		respond "Not found" 404
+	}
+}

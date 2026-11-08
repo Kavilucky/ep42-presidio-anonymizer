@@ -1,0 +1,71 @@
+# Шлюз анонимизации перед LLM: n8n + Presidio Analyzer (русский) + Presidio Anonymizer (эпизод 42, presidio_anonymizer)
+# Запуск: скопируйте .env.example в .env, затем: docker compose up -d --build   (первая сборка скачивает модель spaCy, нужен интернет)
+# HTTPS для вебхука: docker compose --profile https up -d --build  (нужны домен с A-записью на IP VPS и открытые порты 80 и 443).
+# Сеть core внутренняя (internal): Presidio Analyzer и Anonymizer не имеют выхода в интернет и не публикуют портов; к ним ходит только n8n.
+# n8n подключён и к внешней сети egress (нужна для вызова облачной LLM). Редактор n8n наружу НЕ публикуется: ssh -L 5678:127.0.0.1:5678 user@сервер.
+# Маппинг токенов живёт только внутри одного выполнения сценария. Сохранение данных выполнений отключено переменными ниже, чтобы маппинг и тексты не оседали в базе n8n.
+# Автор стек на живом сервере не запускал: образы указаны как latest, после первого запуска закрепите версии; память всех контейнеров замерьте сами.
+services:
+  presidio-analyzer:
+    build: ./analyzer
+    restart: unless-stopped
+    networks:
+      - core
+
+  presidio-anonymizer:
+    image: mcr.microsoft.com/presidio-anonymizer:latest   # в рабочем сценарии не используется (нумерованные токены делает n8n); оставлен для необратимого маскирования логов
+    restart: unless-stopped
+    networks:
+      - core
+
+  n8n:
+    image: n8nio/n8n:latest
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Europe/Moscow}
+      GENERIC_TIMEZONE: ${TZ:-Europe/Moscow}
+      EXECUTIONS_DATA_SAVE_ON_SUCCESS: none
+      EXECUTIONS_DATA_SAVE_ON_ERROR: none
+      EXECUTIONS_DATA_SAVE_ON_PROGRESS: "false"
+      EXECUTIONS_DATA_SAVE_MANUAL_EXECUTIONS: "false"
+      WEBHOOK_URL: https://${DOMAIN:-localhost}/
+    ports:
+      - "127.0.0.1:5678:5678"
+    volumes:
+      - n8n-data:/home/node/.n8n            # здесь учётные данные и сценарии: делайте копию (правило 3-2-1)
+    depends_on:
+      - presidio-analyzer
+    networks:
+      - core
+      - egress
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    profiles: ["https"]
+    depends_on:
+      - n8n
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?Укажите DOMAIN в файле .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - egress
+
+networks:
+  core:
+    driver: bridge
+    internal: true
+  egress:
+    driver: bridge
+
+volumes:
+  n8n-data:
+  caddy-data:
+  caddy-config:
